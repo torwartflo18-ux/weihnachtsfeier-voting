@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weihnachtsfeier Voting</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    margin:0; padding:0;
+    background-color: #fff8f0;
+    background-image: url('tannenbaum.png'); /* eigenes Bild einfügen */
+    background-repeat: repeat;
+    background-size: cover;
+}
+header {
+    background-color: #8B0000;
+    color:white;
+    text-align:center;
+    padding:1rem;
+}
+.container {
+    max-width: 1000px;
+    margin:2rem auto;
+    padding:2rem;
+    background:#fff;
+    border-radius:12px;
+    box-shadow:0 0 15px rgba(0,0,0,0.1);
+}
+.category {
+    margin-bottom:3rem;
+    border-bottom:1px solid #eee;
+    padding-bottom:1rem;
+}
+.vote-buttons button {
+    margin:5px 5px 5px 0;
+    padding:0.5rem 1rem;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    background-color:#8B0000;
+    color:white;
+}
+.vote-buttons button:disabled {
+    background-color:#aaa;
+    cursor:not-allowed;
+}
+.vote-buttons button.gold {
+    background-color: gold !important;
+    color:black;
+}
+.vote-buttons button:hover:not(:disabled) {
+    background-color:#a52a2a;
+}
+#admin-panel {
+    position:fixed;
+    top:10px;
+    right:10px;
+    background:#fff0f0;
+    border:2px solid #8B0000;
+    padding:1rem;
+    border-radius:10px;
+    z-index:100;
+    width:280px;
+}
+#admin-panel h3 {margin-top:0;}
+#qr-code {text-align:center; margin-bottom:10px;}
+canvas { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:200;}
+</style>
+</head>
+<body>
+<header>
+    <h1>Weihnachtsfeier Voting 🎄</h1>
+    <p>Wählt eure Favoriten pro Kategorie!</p>
+</header>
+
+<div class="container">
+    <div id="categories-container"></div>
+</div>
+
+<div id="admin-panel">
+    <h3>Adminbereich</h3>
+    <div id="login-area">
+        <p>Passwort: <input type="password" id="admin-password"><button onclick="loginAdmin()">Login</button></p>
+    </div>
+    <div id="qr-code">
+        <p>Teilnehmer QR:</p>
+        <img id="qr-img" alt="QR Code">
+    </div>
+    <div id="admin-controls" style="display:none;">
+        <div id="admin-timers"></div>
+        <button onclick="logoutAdmin()">Ausloggen</button>
+    </div>
+</div>
+
+<canvas id="firework-canvas"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/qrious@4.0.2/dist/qrious.min.js"></script>
+<script>
+const adminPass="Bezold2002";
+const categoryCount=10;
+const votes=Array(categoryCount).fill(0).map(()=>[0,0,0,0]);
+const voted=Array(categoryCount).fill(false);
+const timers=Array(categoryCount).fill(600); // 10 min
+let timerIntervals=Array(categoryCount).fill(null);
+let votingActive=Array(categoryCount).fill(false);
+
+const container=document.getElementById("categories-container");
+for(let i=0;i<categoryCount;i++){
+    const catDiv=document.createElement("div");
+    catDiv.className="category";
+    catDiv.id=`category-${i}`;
+    catDiv.innerHTML=`
+    <h2>Kategorie ${i+1}</h2>
+    <div class="vote-buttons">
+        <button onclick="vote(${i},0)">1</button>
+        <button onclick="vote(${i},1)">2</button>
+        <button onclick="vote(${i},2)">3</button>
+        <button onclick="vote(${i},3)">4</button>
+    </div>
+    <div>
+        <span id="timer-${i}">10:00</span>
+        <button id="start-${i}" onclick="startTimer(${i})" style="display:none">Start</button>
+        <button id="stop-${i}" onclick="stopTimer(${i})" style="display:none">Ende</button>
+    </div>`;
+    container.appendChild(catDiv);
+}
+
+// Voting
+function vote(catIdx,clipIdx){
+    if(!votingActive[catIdx]) return alert("Abstimmung läuft noch nicht oder ist beendet!");
+    if(voted[catIdx]) return alert("Du hast schon abgestimmt!");
+    votes[catIdx][clipIdx]++;
+    voted[catIdx]=true;
+    document.querySelectorAll(`#category-${catIdx} .vote-buttons button`).forEach(b=>b.disabled=true);
+}
+
+// Admin Login
+function loginAdmin(){
+    const val=document.getElementById("admin-password").value;
+    if(val===adminPass){
+        document.getElementById("admin-controls").style.display="block";
+        document.getElementById("login-area").style.display="none";
+        showAdminButtons();
+        generateQRCode();
+    } else alert("Falsches Passwort!");
+}
+
+// Admin Logout
+function logoutAdmin(){
+    document.getElementById("admin-controls").style.display="none";
+    document.getElementById("login-area").style.display="block";
+    hideAdminButtons();
+}
+
+// Zeige Start/Stop-Buttons nur für Admin
+function showAdminButtons(){
+    for(let i=0;i<categoryCount;i++){
+        document.getElementById(`start-${i}`).style.display="inline-block";
+        document.getElementById(`stop-${i}`).style.display="inline-block";
+    }
+}
+
+// Verstecke Start/Stop-Buttons bei Logout
+function hideAdminButtons(){
+    for(let i=0;i<categoryCount;i++){
+        document.getElementById(`start-${i}`).style.display="none";
+        document.getElementById(`stop-${i}`).style.display="none";
+    }
+}
+
+// QR-Code (Platzhalter-URL, später ersetzen)
+function generateQRCode(){
+    new QRious({
+        element:document.getElementById('qr-img'),
+        value:"https://deine-online-url.de/feier.html", // <-- Hier eigene URL einfügen
+        size:150
+    });
+}
+
+// Timer starten (Admin)
+function startTimer(idx){
+    if(timerIntervals[idx]) return;
+    votingActive[idx]=true;
+    timers[idx]=600;
+    document.getElementById(`start-${idx}`).style.display="none"; // Startbutton verschwindet
+    timerIntervals[idx]=setInterval(()=>{
+        if(timers[idx]<=0){ stopTimer(idx); return; }
+        timers[idx]--;
+        const min=String(Math.floor(timers[idx]/60)).padStart(2,'0');
+        const sec=String(timers[idx]%60).padStart(2,'0');
+        document.getElementById(`timer-${idx}`).textContent=`${min}:${sec}`;
+    },1000);
+}
+
+// Timer stoppen (Admin)
+function stopTimer(idx){
+    clearInterval(timerIntervals[idx]);
+    timerIntervals[idx]=null;
+    votingActive[idx]=false;
+    markWinner(idx);
+    launchFirework();
+}
+
+// Gewinner markieren (Admin)
+function markWinner(idx){
+    const data=votes[idx];
+    const winner=Math.max(...data);
+    const buttons=document.querySelectorAll(`#category-${idx} .vote-buttons button`);
+    buttons.forEach((btn,i)=>{
+        if(data[i]===winner) btn.classList.add("gold");
+    });
+}
+ 
+// Feuerwerk
+function launchFirework(){
+    const canvas=document.getElementById('firework-canvas');
+    const ctx=canvas.getContext('2d');
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+    const particles=[];
+    function createParticles(x,y){
+        for(let i=0;i<50;i++){
+            particles.push({x:x,y:y,vx:(Math.random()-0.5)*4,vy:(Math.random()-2)*4,alpha:1,color:`hsl(${Math.random()*360},100%,50%)`});
+        }
+    }
+    function update(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        particles.forEach((p,i)=>{
+            p.x+=p.vx; p.y+=p.vy; p.vy+=0.05; p.alpha-=0.01;
+            if(p.alpha<=0) particles.splice(i,1);
+            ctx.fillStyle=p.color; ctx.globalAlpha=p.alpha;
+            ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2); ctx.fill();
+            ctx.globalAlpha=1;
+        });
+        if(particles.length>0) requestAnimationFrame(update);
+    }
+    createParticles(canvas.width/2,canvas.height/2);
+    update();
+}
+</script>
+</body>
+</html>
